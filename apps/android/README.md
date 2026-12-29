@@ -1,29 +1,34 @@
-# Aegis Android build scaffold
+# Aegis Mirror for Android
 
-Development-only native Android application. It displays UNKNOWN and never claims protection. It requests no permissions, starts no VPN and sends no network traffic. The legacy Kotlin service and Python policy reference are not imported into this application.
+[Project overview](../../README.md) · [Contribution guide](../../CONTRIBUTING.md)
 
-## Toolchain
-- Android Gradle Plugin 8.9.0
-- Gradle 8.11.1, JDK 17
-- compileSdk/targetSdk 35, Build Tools 35.0.0, minSdk 26
-- Java framework Activity; no AndroidX, Compose or Kotlin runtime dependency
+This checkout builds `com.aegismirror.app`, version `0.4.0-udp-lab` (code 4). The launcher is [UdpLabActivity](app/src/main/java/com/aegismirror/app/UdpLabActivity.java). It offers a local self-test, a manual UDP exchange and a separate policy editor.
 
-Compatibility source: https://developer.android.com/build/releases/agp-8-9-0-release-notes
-This is a development toolchain, not a claim of current Google Play submission compliance.
+## Build on your computer
 
-## Local build
-Install the declared JDK, Gradle and Android SDK packages. Set ANDROID_HOME or create an untracked local.properties with sdk.dir. From repository root:
+Install JDK 17, Gradle 8.11.1, Android SDK Platform 35 and Build Tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. Use the installed Gradle, as this checkout has no wrapper. From the repository root run:
 
 ```sh
 gradle -p apps/android --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-Output: app/build/outputs/apk/debug/app-debug.apk inside this project. Debug signing uses an automatically generated development key, not a production signing key.
+The first build downloads dependencies. The output is `apps/android/app/build/outputs/apk/debug/app-debug.apk`. Debug builds use a development key. Do not remove an existing installation to work around a different signing key.
 
-A Gradle wrapper JAR and wrapper scripts are not committed in this batch. Use the exact installed Gradle version above; do not assume ./gradlew exists. A maintainer with that Gradle installed can later generate a standard wrapper using `gradle -p apps/android wrapper --gradle-version 8.11.1 --distribution-type bin` and review its files separately.
+## Run the self-test
 
-## CI
-The new Android workflow runs only on pushes to integration/unified-aegis, installs the declared toolchain, runs unit tests/lint, builds a debug APK and uploads it as a seven-day workflow artifact. No production secrets, release signing, deployment, emulator or device test is included. A committed workflow is not proof that a build succeeded: inspect the actual run result.
+1. Open `apps/android` in Android Studio and choose a disposable emulator running Android API 26 or newer.
+2. Run the `app` module. Choose **בדיקה עצמית** on the first screen. No endpoint or VPN consent is required.
+3. The [self-test](app/src/main/java/com/aegismirror/app/UdpSelfTest.java) checks DENY and ALLOW using loopback. A pass confirms the local exchange, not external connectivity or filtering of other apps.
 
-## Migration boundary
-The existing src/android files remain untouched and are outside this project's Gradle source sets. Next steps are a reviewed native policy implementation, real traffic forwarding, trusted app attribution, VPN permission/lifecycle support and device tests. Do not enable a full-route tunnel until forwarding and failure behavior are verified.
+## Interpret the other controls
+
+| Action | Meaning |
+| --- | --- |
+| Evaluate a saved rule | The [local policy engine](app/src/main/java/com/aegismirror/app/LocalPolicy.java) evaluates the values you enter. It does not observe another app. |
+| Run the manual test with DENY | Aegis stops its own probe before opening the outbound UDP socket. |
+| Run the manual test with ALLOW | After consent and network checks, Aegis sends 16 unencrypted random bytes to a numeric IPv4 address and port you control. It expects the same bytes back. |
+| Receive a timeout | A matching reply was not received. A timeout alone does not establish why. |
+
+The [bound service](app/src/main/java/com/aegismirror/app/VpnPreparationService.java) checks permission and binds the test socket to a non-VPN network. It does not establish a VPN interface. Do not replace an essential VPN or enable always-on or lockdown for this experiment. See the [manual test design](../../docs/migration/android-udp-lab-0.4.md).
+
+The [Android workflow](../../.github/workflows/android-build.yml) checks the debug build, JVM tests, lint and APK metadata. It does not run the emulator steps or produce a production-signed release.
